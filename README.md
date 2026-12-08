@@ -1,4 +1,4 @@
-# @mapaudio/mapuzu
+# @map-audio/mapuzu
 
 Plays MAP Audio's instruments from Uzulangs. Today that is [PAM](https://map.audio), from two of
 them: [Strudel](https://strudel.cc), where PAM is an output (`.pam()`), and
@@ -31,12 +31,12 @@ d4 $ variation "<1 1 2 3>/4"                                    -- PAM's own var
 ## Install
 
 ```sh
-npm install @mapaudio/mapuzu
+npm install @map-audio/mapuzu
 ```
 
 It needs Node 22 or later, and [PAM](https://map.audio) to play. It is plain ESM with JSDoc types
 and runs with no build step. `npx mapuzu help` lists the commands. This page writes `mapuzu` for
-`npx mapuzu`: with `npm install -g @mapaudio/mapuzu` the command is on your PATH.
+`npx mapuzu`: with `npm install -g @map-audio/mapuzu` the command is on your PATH.
 
 To play PAM from [strudel.cc](https://strudel.cc), serve the page module from your own machine and
 import it in the REPL:
@@ -145,8 +145,8 @@ knob("mute", "<0 1>/4").cell(3)                      // mute and solo, as levels
 knob("volume", -6)                                   // master volume: `volume` on a cell is the cell's fader
 ```
 
-Ids are PAM's own: `mapuzu params filter` lists them with range and unit. There are 507 per cell and
-492 global ones. Values are in the parameter's unit: Hz, dB, %, semitones. A drum synth's
+Ids are PAM's own: `mapuzu params filter` lists them with range and unit. There are 529 per cell and
+516 global ones. Values are in the parameter's unit: Hz, dB, %, semitones. A drum synth's
 `synth_p1`-`synth_p8` and a CMI program's `cmi_p1`-`cmi_p24` are 0..1 slots whose meaning depends
 on the engine or program in the cell.
 
@@ -288,7 +288,7 @@ This is the setup for a PAM on your machine, the plugin or the standalone app, p
 2. Put the package in pattern scope. On strudel.cc, or any page that already runs Strudel: run
    `mapuzu serve` and `await import('http://localhost:4747/mapuzu.mjs')` at the top of the code.
    That module binds to the page's own Strudel. In a page you build yourself:
-   `evalScope(import('@mapaudio/mapuzu'))`. The four `@strudel/*` packages (`core`, `mini`, `tonal`,
+   `evalScope(import('@map-audio/mapuzu'))`. The four `@strudel/*` packages (`core`, `mini`, `tonal`,
    `transpiler`) are peer dependencies, so the package uses your project's Strudel and there is
    one copy of it. npm 7 and later and pnpm 8 and later install them with the package. With Yarn,
    add the four yourself. That main entry is for browsers and bundlers. In plain Node it does not
@@ -297,7 +297,7 @@ This is the setup for a PAM on your machine, the plugin or the standalone app, p
    ([#1930](https://codeberg.org/uzu/strudel/issues/1930),
    [#1932](https://codeberg.org/uzu/strudel/pulls/1932)), and the fix comes with the next
    `@strudel/core` release. Until then, in Node use the `mapuzu` command, or
-   `@mapaudio/mapuzu/node`, `/pam` and `/tidal`, which do load.
+   `@map-audio/mapuzu/node`, `/pam` and `/tidal`, which do load.
 3. `await pamsetup({...})` before the patterns, once: each call is the whole description, and what
    it leaves out goes back to PAM as installed. It opens the MIDI port (the browser asks once), so
    the first note has somewhere to go.
@@ -451,8 +451,8 @@ variation switch first, and the page sends each message at its time. The bundle'
 system clock and Web MIDI's is on the page's own, which drifts from it by milliseconds an hour, so
 the page measures the difference again every ten seconds. Tidal, `mapuzu tidal` and the page run on
 one machine: the receiver listens on `127.0.0.1` only. A program with a MIDI output of its own can
-use the receiver without the page: `tidal({ send })` in `@mapaudio/mapuzu/node`, or
-`createTidalReceiver({ send })` in `@mapaudio/mapuzu/tidal`.
+use the receiver without the page: `tidal({ send })` in `@map-audio/mapuzu/node`, or
+`createTidalReceiver({ send })` in `@map-audio/mapuzu/tidal`.
 
 **What Tidal does not have here.**
 
@@ -550,10 +550,10 @@ playing it live. Night Shift and Cold Rail also have the kit that their preset i
 | Path | Holds |
 |---|---|
 | `index.mjs`, `mapuzu.mjs`, `src/strudel/` | the Strudel package: controls and the `.pam()` output. `index.mjs` is the npm entry, and `mapuzu.mjs` is the one that a page already running Strudel imports by URL |
-| `dist/mapuzu.mjs` (`@mapaudio/mapuzu/browser`) | in the npm package only: `mapuzu.mjs` and everything it imports as one file with no Strudel in it, for a website to serve. `npm run build:browser` writes it, and `npm pack` and `npm publish` run that first |
-| `src/pam/` (`@mapaudio/mapuzu/pam`) | the engine side, with no pattern language in it: the parameter table (generated from PAM's manifest), the MIDI map, value map → events → MIDI bytes, the sending side of PAM's play interface for the browser, the freezer, and the arithmetic of following PAM's clock |
-| `src/node/` (`@mapaudio/mapuzu/node`), `bin/mapuzu.mjs` | Strudel outside the browser, presets, mapcli, render, kits, conversion, `mapuzu serve` and the fake clock |
-| `mapaudio.tidal`, `src/tidal/` (`@mapaudio/mapuzu/tidal`) | the TidalCycles side: the boot script that defines PAM as an OSC target, the code that writes it, an OSC reader, the receiver that turns Tidal's events into MIDI, and the page's MIDI port. `mapuzu tidal` (`src/node/tidal.mjs`) runs them |
+| `dist/mapuzu.mjs` (`@map-audio/mapuzu/browser`) | in the npm package only: `mapuzu.mjs` and everything it imports as one file with no Strudel in it, for a website to serve. `npm run build:browser` writes it, and `npm pack` and `npm publish` run that first |
+| `src/pam/` (`@map-audio/mapuzu/pam`) | the engine side, with no pattern language in it: the parameter table (generated from PAM's manifest), the MIDI map, value map → events → MIDI bytes, the sending side of PAM's play interface for the browser, the freezer, and the arithmetic of following PAM's clock |
+| `src/node/` (`@map-audio/mapuzu/node`), `bin/mapuzu.mjs` | Strudel outside the browser, presets, mapcli, render, kits, conversion, `mapuzu serve` and the fake clock |
+| `mapaudio.tidal`, `src/tidal/` (`@map-audio/mapuzu/tidal`) | the TidalCycles side: the boot script that defines PAM as an OSC target, the code that writes it, an OSC reader, the receiver that turns Tidal's events into MIDI, and the page's MIDI port. `mapuzu tidal` (`src/node/tidal.mjs`) runs them |
 | `songs/` | the three songs, in Strudel and in TidalCycles |
 
 Each Uzulang has a binding, and only a binding: its controls write the same flat keys, and

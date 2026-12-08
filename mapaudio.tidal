@@ -1,4 +1,4 @@
--- mapaudio.tidal - part of @mapaudio/mapuzu
+-- mapaudio.tidal - part of @map-audio/mapuzu
 -- This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 -- MAP Audio's instruments as TidalCycles OSC targets. Today that is PAM.
@@ -103,7 +103,7 @@ let pamto = pI "pamto" 1
 :}
 
 -- Parameter shortcuts
--- One word for each of PAM's 998 mappable parameters: pamFilterCutoff "<300 1200>" # cell "3" is
+-- One word for each of PAM's 1044 mappable parameters: pamFilterCutoff "<300 1200>" # cell "3" is
 -- knob "filterCutoff" "<300 1200>" # cell "3". A parameter that takes names takes them here:
 -- pamMode "<Trigger Gate Loop>" # cell "2", or by number, pamMode "<0 1 2>".
 :{
@@ -633,6 +633,28 @@ let
     pamCmi_p22                         = knob  "cmi_p22"
     pamCmi_p23                         = knob  "cmi_p23"
     pamCmi_p24                         = knob  "cmi_p24"
+    pamConvolverMix                    = knob  "convolverMix"
+    pamConvolverSize                   = knob  "convolverSize"
+    pamConvolverDecay                  = knob  "convolverDecay"
+    pamConvolverPredelay               = knob  "convolverPredelay"
+    pamConvolverLoCut                  = knob  "convolverLoCut"
+    pamConvolverHiCut                  = knob  "convolverHiCut"
+    pamConvolverRec                    = knobS "convolverRec"
+    pamConvolverMode                   = knobS "convolverMode"
+    pamConvolverReverse                = knobS "convolverReverse"
+    pamConvolverOutputGain             = knob  "convolverOutputGain"
+    pamSpatialAzimuth                  = knob  "spatialAzimuth"
+    pamSpatialElevation                = knob  "spatialElevation"
+    pamSpatialDistance                 = knob  "spatialDistance"
+    pamSpatialRolloff                  = knob  "spatialRolloff"
+    pamSpatialOrbit                    = knob  "spatialOrbit"
+    pamSpatialRoom                     = knob  "spatialRoom"
+    pamSpatialSpread                   = knob  "spatialSpread"
+    pamSpatialMode                     = knobS "spatialMode"
+    pamSpatialDoppler                  = knobS "spatialDoppler"
+    pamSpatialOutputGain               = knob  "spatialOutputGain"
+    pamTranspose                       = knob  "transpose"
+    pamFxRackSend                      = knob  "fxRackSend"
     pamCrossfade                       = knob  "crossfade"
     pamLooperCrossfade                 = knob  "looperCrossfade"
     pamLooperLength                    = knobS "looperLength"
@@ -664,6 +686,9 @@ let
     pamMacro_synth_p2                  = knob  "macro_synth_p2"
     pamMacro_synth_p3                  = knob  "macro_synth_p3"
     pamMacro_synth_p4                  = knob  "macro_synth_p4"
+:}
+:{
+let
     pamMacro_synth_p5                  = knob  "macro_synth_p5"
     pamMacro_synth_p6                  = knob  "macro_synth_p6"
     pamMacro_synth_p7                  = knob  "macro_synth_p7"
@@ -686,9 +711,6 @@ let
     pamMacro_retrigger                 = knob  "macro_retrigger"
     pamMacro_arpeg                     = knob  "macro_arpeg"
     pamMacro_arpegMode                 = knobS "macro_arpegMode"
-:}
-:{
-let
     pamMacro_retriggerDelay            = knob  "macro_retriggerDelay"
     pamMacro_retriggerSyncEnabled      = knobS "macro_retriggerSyncEnabled"
     pamMacro_retriggerDecayDb          = knob  "macro_retriggerDecayDb"
@@ -747,6 +769,9 @@ let
     pamMacro_eq8_b1_gain               = knob  "macro_eq8_b1_gain"
     pamMacro_eq8_b1_q                  = knob  "macro_eq8_b1_q"
     pamMacro_eq8_b2_freq               = knob  "macro_eq8_b2_freq"
+:}
+:{
+let
     pamMacro_eq8_b2_gain               = knob  "macro_eq8_b2_gain"
     pamMacro_eq8_b2_q                  = knob  "macro_eq8_b2_q"
     pamMacro_eq8_b3_freq               = knob  "macro_eq8_b3_freq"
@@ -769,9 +794,6 @@ let
     pamMacro_eq8_b8_q                  = knob  "macro_eq8_b8_q"
     pamMacro_eq8_outputGain            = knob  "macro_eq8_outputGain"
     pamMacro_flangerTime               = knob  "macro_flangerTime"
-:}
-:{
-let
     pamMacro_flangerSyncEnabled        = knobS "macro_flangerSyncEnabled"
     pamMacro_flangerFreq               = knob  "macro_flangerFreq"
     pamMacro_flangerFeedback           = knob  "macro_flangerFeedback"
@@ -830,6 +852,9 @@ let
     pamLfo2_lfoShape                   = knobS "lfo2_lfoShape"
     pamLfo2_jitter                     = knob  "lfo2_jitter"
     pamLfo2_offset                     = knob  "lfo2_offset"
+:}
+:{
+let
     pamLfo2_lfoMorph                   = knob  "lfo2_lfoMorph"
     pamLfo3_lfoRate                    = knob  "lfo3_lfoRate"
     pamLfo3_lfoSyncEnabled             = knobS "lfo3_lfoSyncEnabled"
@@ -852,9 +877,6 @@ let
     pamLfo6_lfoRate                    = knob  "lfo6_lfoRate"
     pamLfo6_lfoSyncEnabled             = knobS "lfo6_lfoSyncEnabled"
     pamLfo6_lfoShape                   = knobS "lfo6_lfoShape"
-:}
-:{
-let
     pamLfo6_jitter                     = knob  "lfo6_jitter"
     pamLfo6_offset                     = knob  "lfo6_offset"
     pamLfo6_lfoMorph                   = knob  "lfo6_lfoMorph"
@@ -913,6 +935,9 @@ let
     pamMacro_transientAttack           = knob  "macro_transientAttack"
     pamMacro_transientSustain          = knob  "macro_transientSustain"
     pamMacro_transientSpeed            = knob  "macro_transientSpeed"
+:}
+:{
+let
     pamMacro_transientHarmonic         = knob  "macro_transientHarmonic"
     pamMacro_transientPercussive       = knob  "macro_transientPercussive"
     pamMacro_transientOther            = knob  "macro_transientOther"
@@ -935,9 +960,6 @@ let
     pamMacro_repeatMode                = knobS "macro_repeatMode"
     pamMacro_pitchshiftPitch           = knob  "macro_pitchshiftPitch"
     pamMacro_pitchshiftFine            = knob  "macro_pitchshiftFine"
-:}
-:{
-let
     pamMacro_pitchshiftFormant         = knob  "macro_pitchshiftFormant"
     pamMacro_pitchshiftMix             = knob  "macro_pitchshiftMix"
     pamMacro_pitchshiftRegen           = knob  "macro_pitchshiftRegen"
@@ -996,6 +1018,9 @@ let
     pamMacro_patternSpeedParam2        = knobS "macro_patternSpeedParam2"
     pamMacro_patternLengthParam3       = knob  "macro_patternLengthParam3"
     pamMacro_patternSpeedParam3        = knobS "macro_patternSpeedParam3"
+:}
+:{
+let
     pamMacro_patternLengthParam4       = knob  "macro_patternLengthParam4"
     pamMacro_patternSpeedParam4        = knobS "macro_patternSpeedParam4"
     pamMacro_freqshiftShift            = knob  "macro_freqshiftShift"
@@ -1018,9 +1043,6 @@ let
     pamMacro_fmodFreq                  = knob  "macro_fmodFreq"
     pamMacro_fmodRatio                 = knob  "macro_fmodRatio"
     pamMacro_fmodIndex                 = knob  "macro_fmodIndex"
-:}
-:{
-let
     pamMacro_fmodFeedback              = knob  "macro_fmodFeedback"
     pamMacro_fmodMotion                = knob  "macro_fmodMotion"
     pamMacro_fmodSpread                = knob  "macro_fmodSpread"
@@ -1079,6 +1101,9 @@ let
     pamMacro_noisegateRelease          = knob  "macro_noisegateRelease"
     pamMacro_codecBitrate              = knob  "macro_codecBitrate"
     pamMacro_codecPower                = knob  "macro_codecPower"
+:}
+:{
+let
     pamMacro_codecTilt                 = knob  "macro_codecTilt"
     pamMacro_codecCentre               = knob  "macro_codecCentre"
     pamMacro_codecLoss                 = knob  "macro_codecLoss"
@@ -1101,9 +1126,6 @@ let
     pamPam_combo2                      = knob  "pam_combo2"
     pamPam_combo3                      = knob  "pam_combo3"
     pamMacro_pluginVolume              = knob  "macro_pluginVolume"
-:}
-:{
-let
     pamMacro_codecOpusFade             = knobS "macro_codecOpusFade"
     pamMacro_codecG729                 = knobS "macro_codecG729"
     pamMacro_patternLengthPropChance   = knob  "macro_patternLengthPropChance"
@@ -1142,4 +1164,31 @@ let
     pamMacro_cmfx_p6                   = knob  "macro_cmfx_p6"
     pamMacro_cmfx_p7                   = knob  "macro_cmfx_p7"
     pamMacro_cmfx_p8                   = knob  "macro_cmfx_p8"
+    pamMacro_convolverMix              = knob  "macro_convolverMix"
+    pamMacro_convolverSize             = knob  "macro_convolverSize"
+    pamMacro_convolverDecay            = knob  "macro_convolverDecay"
+    pamMacro_convolverPredelay         = knob  "macro_convolverPredelay"
+    pamMacro_convolverLoCut            = knob  "macro_convolverLoCut"
+    pamMacro_convolverHiCut            = knob  "macro_convolverHiCut"
+    pamLfo1_depth                      = knob  "lfo1_depth"
+    pamLfo2_depth                      = knob  "lfo2_depth"
+    pamLfo3_depth                      = knob  "lfo3_depth"
+    pamLfo4_depth                      = knob  "lfo4_depth"
+    pamLfo5_depth                      = knob  "lfo5_depth"
+    pamLfo6_depth                      = knob  "lfo6_depth"
+    pamMacro_depth                     = knob  "macro_depth"
+    pamMacro_spatialAzimuth            = knob  "macro_spatialAzimuth"
+    pamMacro_spatialElevation          = knob  "macro_spatialElevation"
+    pamMacro_spatialDistance           = knob  "macro_spatialDistance"
+    pamMacro_spatialRolloff            = knob  "macro_spatialRolloff"
+    pamMacro_spatialOrbit              = knob  "macro_spatialOrbit"
+    pamMacro_spatialRoom               = knob  "macro_spatialRoom"
+    pamMacro_spatialSpread             = knob  "macro_spatialSpread"
+:}
+:{
+let
+    pamMacro_transpose                 = knob  "macro_transpose"
+    pamMacro_fxRackSend                = knob  "macro_fxRackSend"
+    pamMasterFilter                    = knob  "masterFilter"
+    pamMasterTilt                      = knob  "masterTilt"
 :}

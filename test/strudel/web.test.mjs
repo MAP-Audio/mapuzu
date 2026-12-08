@@ -1,5 +1,5 @@
 /*
-web.test.mjs - part of @mapaudio/mapuzu
+web.test.mjs - part of @map-audio/mapuzu
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
@@ -19,7 +19,7 @@ import { miniAllStrings } from '@strudel/mini';
 import { variation, press, knob } from '../../index.mjs';
 import { createOutput } from '../../src/strudel/output.mjs';
 import { checkSetup, playTarget, toPlayEvents } from '../../src/pam/play.mjs';
-import { PairError, createSignalling, isRoom, makeRoom, pair } from '../../src/pam/play-rtc.mjs';
+import { isPlayRoom, newPlayRoom } from '../../src/pam/map-play.mjs';
 import { createSetup } from '../../src/pam/midimap.mjs';
 import { CHANNEL, PAM_ORIGIN, TIME_ORIGIN, createBrowser, defaultPam } from './play-page.mjs';
 
@@ -1319,11 +1319,11 @@ describe('a data channel, paired under a room code', () => {
     assert.deepEqual(browser.opened, [], 'PAM is open already: no tab is opened');
     const [mine] = browser.rtc.made;
     assert.equal(mine.config, undefined, 'no ICE server is named: the two tabs are on one computer');
-    assert.deepEqual([mine.channel.label, mine.channel.options], ['pam-play-v1', undefined], 'one channel, ordered and reliable as a channel is unless told otherwise');
+    assert.deepEqual([mine.channel.label, mine.channel.options], [CHANNEL, undefined], 'one channel, ordered and reliable as a channel is unless told otherwise');
     assert.equal(mine.iceGatheringState, 'complete');
     assert.deepEqual(pairingRequests(), [
       ['PUT', `/api/play/v1/rooms/${ROOM}/offer`, { sdp: mine.localDescription.sdp }],
-      ['GET', `/api/play/v1/rooms/${ROOM}/answer?wait=15`],
+      ['GET', `/api/play/v1/rooms/${ROOM}/answer?wait=25`],
     ], "the endpoint does the waiting: it is asked once, and holds the request until PAM's answer is there");
     assert.equal(pam.offerOrigin, 'https://sequencer.example');
     assert.deepEqual(pam.kinds(), ['hello', 'getTransport', 'getTransport', 'getTransport'], 'hello goes when the channel opens: there is no ready to wait for');
@@ -1333,14 +1333,14 @@ describe('a data channel, paired under a room code', () => {
   });
 
   test('a room code is 16 random bytes in base64url: 22 characters that are safe in an address', () => {
-    assert.equal(makeRoom({ getRandomValues: (bytes) => bytes.fill(0) }), 'A'.repeat(22));
-    assert.equal(makeRoom({ getRandomValues: (bytes) => bytes.fill(255) }), `${'_'.repeat(21)}w`, 'every one of the 128 bits is in it: 21 sixes and a two');
-    assert.equal(makeRoom({ getRandomValues: (bytes) => bytes.fill(0xfb) }), `${'-_v7'.repeat(5)}-w`, '+ and / are written - and _, and there is no padding');
-    const [one, two] = [makeRoom(), makeRoom()];
+    assert.equal(newPlayRoom((bytes) => bytes.fill(0)), 'A'.repeat(22));
+    assert.equal(newPlayRoom((bytes) => bytes.fill(255)), `${'_'.repeat(21)}w`, 'every one of the 128 bits is in it: 21 sixes and a two');
+    assert.equal(newPlayRoom((bytes) => bytes.fill(0xfb)), `${'-_v7'.repeat(5)}-w`, '+ and / are written - and _, and there is no padding');
+    const [one, two] = [newPlayRoom(), newPlayRoom()];
     assert.match(one, /^[A-Za-z0-9_-]{22}$/);
     assert.notEqual(one, two);
-    assert.equal(isRoom(one), true);
-    assert.deepEqual(['short', 'a'.repeat(65), `${'a'.repeat(21)}/`, 5].map(isRoom), [false, false, false, false]);
+    assert.equal(isPlayRoom(one), true);
+    assert.deepEqual(['short', 'a'.repeat(65), `${'a'.repeat(21)}/`, 5].map(isPlayRoom), [false, false, false, false]);
   });
 
   test('web: true from a page that is kept apart makes a code, opens PAM under it before anything else, and pairs', async () => {
@@ -1356,7 +1356,7 @@ describe('a data channel, paired under a room code', () => {
     assert.deepEqual(status.problems, []);
     assert.equal(status.web.welcome.preset, 'cold-rail');
     assert.equal(browser.pages[0].messages('loadPreset').length, 0, 'PAM started with the preset in its address');
-    assert.equal(pairingRequests()[1][1], `/api/play/v1/rooms/${code}/answer?wait=20`, 'a PAM that has to load first is given two minutes, twenty seconds at a time');
+    assert.equal(pairingRequests()[1][1], `/api/play/v1/rooms/${code}/answer?wait=25`, 'a PAM that has to load first is given two minutes, the longest wait the site holds at a time');
   });
 
   test("a page learns from its own headers that it is kept apart, also where the browser does not say so: the first evaluation pairs, and one tab is opened", async () => {
@@ -1728,16 +1728,6 @@ describe('a data channel, paired under a room code', () => {
     await settle();
     assert.equal(first, false);
     assert.deepEqual([out.pamstatus().web.state, out.pamstatus().web.room], ['connected', OTHER_ROOM]);
-  });
-
-  test("pair, used on its own, says that it was stopped, which is not a failure of PAM's site", async () => {
-    const stop = new AbortController();
-    const signalling = createSignalling({ origin: PAM_ORIGIN, fetch: browser.fetch });
-    const pending = pair({ env: browser.env, signalling, room: ROOM, label: CHANNEL, answerWaitMs: 15000, signal: stop.signal });
-    await settle();
-    stop.abort();
-    await assert.rejects(pending, (err) => err instanceof PairError && err.code === 'overtaken');
-    assert.equal(browser.rtc.made[0].connectionState, 'closed');
   });
 
   test('what arrives on the channel and is not a message of the interface is ignored, and a channel that PAM closes ends the sending', async () => {

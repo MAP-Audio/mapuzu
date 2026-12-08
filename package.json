@@ -1,6 +1,6 @@
 {
-  "name": "@mapaudio/mapuzu",
-  "version": "0.2.0",
+  "name": "@map-audio/mapuzu",
+  "version": "0.3.0",
   "description": "MAP Audio's instruments for uzulang live coding. PAM as a Strudel output and a TidalCycles OSC target: notes into cells, every MIDI-mappable parameter, variations, mutes and transport, plus offline rendering through mapcli.",
   "main": "index.mjs",
   "type": "module",
@@ -68,6 +68,7 @@
     "@strudel/transpiler": "^1.2.6"
   },
   "devDependencies": {
+    "@map-audio/play": "0.1.0",
     "@strudel/core": "^1.2.6",
     "@strudel/mini": "^1.2.6",
     "@strudel/tonal": "^1.2.6",

@@ -1,5 +1,5 @@
 /*
-play-page.mjs - part of @mapaudio/mapuzu
+play-page.mjs - part of @map-audio/mapuzu
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
@@ -12,10 +12,25 @@ This program is free software: you can redistribute it and/or modify it under th
 // opened, and by a data channel paired under a room code. For the second there is a stand-in for
 // WebRTC's peer connection and for the pairing endpoint of PAM's site.
 
-import { createSignalling } from '../../src/pam/play-rtc.mjs';
+// PAM's side of the pairing endpoint: the stand-in page waits for the sender's offer and leaves its answer.
+function createSignalling({ origin, fetch }) {
+  const address = (room, what, wait) => `${origin}/api/play/v1/rooms/${encodeURIComponent(room)}/${what}${wait === undefined ? '' : `?wait=${wait}`}`;
+  return {
+    async getOffer(room, wait, signal) {
+      const response = await fetch(address(room, 'offer', wait), { signal });
+      if (response.status === 204) return undefined;
+      if (!response.ok) throw new Error(`the stand-in site answered ${response.status}`);
+      return response.json();
+    },
+    async putAnswer(room, sdp) {
+      const response = await fetch(address(room, 'answer'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sdp }) });
+      if (!response.ok) throw new Error(`the stand-in site answered ${response.status}`);
+    },
+  };
+}
 
 export const PAM_ORIGIN = 'https://map.audio';
-export const CHANNEL = 'pam-play-v1';
+export const CHANNEL = 'map-play-v1';
 export const TIME_ORIGIN = 1_794_938_000_000;
 
 const FIELDS = {

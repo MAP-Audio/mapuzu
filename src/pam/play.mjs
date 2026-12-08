@@ -1,28 +1,41 @@
 /*
-play.mjs - part of @mapaudio/mapuzu
+play.mjs - part of @map-audio/mapuzu
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
 // The sending side of PAM's play interface, version 1: how a web page plays a PAM that runs in
 // another tab of the same browser, with no MIDI. PAM publishes the interface (the channel
-// `pam-play-v1`), and this file is written from that document.
+// `map-play-v1`), and its client, the @map-audio/play package, speaks it: map-play.mjs is a copy
+// of that package. This file decides when to reach PAM, how long to wait and what to tell the
+// person, and the client sends the messages, matches the answers and pairs the tabs.
 //
 // Like the MIDI encoder beside it, it knows no pattern language: a binding hands it PAM events
 // with a time, and it holds the connection, sends them and keeps count of what PAM answered.
 //
 // The messages are the same whichever way they travel. The document has two ways, and each one is
-// a port: an object with `post(message)`, `closed` and `close()`, which calls `onmessage` with each
-// message from PAM and `onclose` if it learns that it has closed.
+// a port: an object with `connection` (what the client sends over), `closed` and `close()`, which
+// calls `onclose` if it learns that it has closed.
 //
 //   a tab       `postMessage` to a PAM tab that this page opened
-//   a channel   a WebRTC data channel, paired under a room code (play-rtc.mjs): for a page that the
-//               browser keeps apart from tabs of other sites, where no `postMessage` crosses
+//   a channel   a WebRTC data channel, paired under a room code: for a page that the browser keeps
+//               apart from tabs of other sites, where no `postMessage` crosses
 
-import { byteLength, createSignalling, isRoom, makeRoom, pair } from './play-rtc.mjs';
+import {
+  PLAY_CHANNEL,
+  PLAY_PROTOCOL_VERSION,
+  PLAY_SDP_MAX_BYTES,
+  PlayPairingFailed,
+  PlayRefused,
+  createPlaySender,
+  isPlayRoom,
+  newPlayRoom,
+  pairPlaySender,
+  playMessageFits,
+} from './map-play.mjs';
 
 /** The channel name every message carries, and the protocol version this file speaks. */
-export const PLAY_CHANNEL = 'pam-play-v1';
-export const PLAY_PROTOCOL = 1;
+export { PLAY_CHANNEL };
+export const PLAY_PROTOCOL = PLAY_PROTOCOL_VERSION;
 /** The path of PAM's play page on a site that serves PAM. */
 export const PLAY_PAGE = '/pam/play';
 
@@ -57,6 +70,169 @@ const HINTS = {
 };
 
 const isHttp = (url) => url.protocol === 'https:' || url.protocol === 'http:';
+
+// How long the browser has to find the addresses it offers PAM.
+const GATHER_WAIT_MS = 5000;
+const RETRY_DEFAULT_MS = 1000;
+
+/** The size of a text in UTF-8, which is what PAM's site counts. */
+const byteLength = (text) => new TextEncoder().encode(text).length;
+
+/** A pairing that did not come about. `code` says at which step. */
+export class PairError extends Error {
+  /**
+   * @param {'no_webrtc' | 'no_addresses' | 'too_large' | 'busy' | 'pairing_off' | 'signalling' | 'no_answer' | 'no_connection' | 'overtaken'} code
+   * @param {string} [message]
+   */
+  constructor(code, message = code) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function retryAfter(value) {
+  if (value === null || value === undefined || value === '') return RETRY_DEFAULT_MS;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : RETRY_DEFAULT_MS;
+}
+
+const pause = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    const stopped = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stopped);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', stopped, { once: true });
+  });
+
+/**
+ * Pairs with the PAM page that listens under `room`, through the client's `pairPlaySender`, and
+ * resolves with the connection to it. The client does the pairing; this decides how long each step
+ * may take and turns what went wrong into a `PairError`.
+ *
+ * @param {object} options
+ * @param {object} options.env where `RTCPeerConnection` and `fetch` are looked up
+ * @param {string} options.origin the site that serves PAM
+ * @param {string} options.room the code both pages know
+ * @param {number} options.answerWaitMs how long PAM has to answer, from when the offer is left
+ * @param {AbortSignal} [options.signal] aborted when this pairing is no longer the one wanted
+ * @param {number} [options.slowAfterMs] call `onSlow` once if PAM has not answered by then
+ * @param {() => void} [options.onSlow]
+ * @returns {Promise<{ post: Function, listen: Function, close: Function }>} rejects with a `PairError`
+ */
+async function pairWith({ env, origin, room, answerWaitMs, signal, slowAfterMs = Infinity, onSlow = () => {} }) {
+  if (typeof env.RTCPeerConnection !== 'function') throw new PairError('no_webrtc');
+  const fetch = env.fetch ?? globalThis.fetch;
+  const stop = new AbortController();
+  const end = (reason) => stop.signal.aborted || stop.abort(reason);
+  const overtaken = () => end(new PairError('overtaken'));
+  if (signal?.aborted) overtaken();
+  signal?.addEventListener('abort', overtaken, { once: true });
+  const timers = [];
+  const after = (ms, run) => timers.push(setTimeout(run, ms));
+  let asked; // when the offer was first left
+  let answered = false;
+
+  const connection = () => {
+    const peer = new env.RTCPeerConnection();
+    after(GATHER_WAIT_MS, () => asked === undefined && peer.iceGatheringState !== 'complete' && end(new PairError('no_addresses')));
+    // The client hears a connection fail through ICE. One that fails after ICE, in its encryption,
+    // says so only in `connectionState`, and is not waited out.
+    peer.addEventListener('connectionstatechange', () => peer.connectionState === 'failed' && end(new PairError('no_connection')));
+    return peer;
+  };
+
+  const refused = async (response) => {
+    const said = await Promise.resolve()
+      .then(() => response.json())
+      .catch(() => undefined);
+    const code = said?.error?.code;
+    if (code === 'too_large' || code === 'pairing_off') return new PairError(code);
+    return new PairError('signalling', `it answered ${response.status}${code ? ` ${code}` : ''}`);
+  };
+
+  const send = async (address, init = {}) => {
+    if (init.method === 'PUT') {
+      const size = byteLength(String(init.body));
+      if (size > PLAY_SDP_MAX_BYTES) throw new PairError('too_large', `this browser's description of the connection is ${size} bytes, and PAM's site takes ${PLAY_SDP_MAX_BYTES}`);
+      if (asked === undefined) {
+        asked = Date.now();
+        after(answerWaitMs, () => answered || end(new PairError('no_answer')));
+        if (Number.isFinite(slowAfterMs)) after(slowAfterMs, () => answered || onSlow());
+      }
+    }
+    for (;;) {
+      let response;
+      try {
+        response = await fetch(address, init);
+      } catch (err) {
+        if (stop.signal.aborted) throw stop.signal.reason;
+        throw new PairError('signalling', err.message);
+      }
+      if (response.status === 429) {
+        const wait = retryAfter(response.headers?.get?.('Retry-After'));
+        if (wait >= asked + answerWaitMs - Date.now()) throw new PairError('busy', `PAM's site asked for a wait of ${Math.ceil(wait / 1000)} s`);
+        await pause(wait, stop.signal);
+        continue;
+      }
+      if (!response.ok) throw await refused(response);
+      if (init.method !== 'PUT' && response.status === 200) answered = true;
+      return response;
+    }
+  };
+
+  try {
+    return await pairPlaySender({ room, origin, signal: stop.signal, fetch: send, connection });
+  } catch (err) {
+    if (stop.signal.aborted) throw stop.signal.reason;
+    if (err instanceof PairError) throw err;
+    if (err instanceof PlayPairingFailed && err.code === 'not_connected') throw new PairError('no_connection');
+    throw new PairError('signalling', err.message);
+  } finally {
+    timers.forEach(clearTimeout);
+    signal?.removeEventListener('abort', overtaken);
+  }
+}
+
+// Each request of the interface, as the client's sender asks it.
+const ASK = {
+  ping: (sender) => sender.ping(),
+  hello: (sender, fields, name) => sender.hello(name),
+  events: (sender, { events }) => sender.events(events),
+  flush: (sender) => sender.flush(),
+  getTransport: (sender) => sender.getTransport(),
+  loadPreset: (sender, { slug }) => sender.loadPreset(slug),
+  bye: (sender) => sender.bye(),
+};
+
+/**
+ * The port of a paired data channel. PAM drops a message longer than `PLAY_MESSAGE_MAX_BYTES` on a
+ * channel, so `split` says that what is sent over it is split to stay under that.
+ * @param {{ post: Function, listen: Function, close?: Function }} connection from `pairWith`
+ */
+function channelPort(connection) {
+  const port = { via: 'channel', split: true, closed: false, close: () => port.sender?.close() };
+  port.connection = {
+    post: (message) => connection.post(message),
+    listen: (heard, closed) =>
+      connection.listen(heard, () => {
+        port.closed = true;
+        closed();
+        port.onclose?.();
+      }),
+    close: () => {
+      port.closed = true;
+      connection.close?.();
+    },
+  };
+  return port;
+}
 
 /**
  * Which PAM to play, from `pamsetup`'s `web` option.
@@ -94,7 +270,7 @@ export function playTarget(web, home) {
     if (url.pathname === '/') url.pathname = PLAY_PAGE;
   }
   if (room === undefined) return { page: url.href, origin: url.origin };
-  if (!isRoom(String(room))) {
+  if (!isPlayRoom(String(room))) {
     throw new Error(`web: { room: ${JSON.stringify(room)} } is not a code from a PAM page. Copy the line that PAM's page gives, with its single quotes`);
   }
   return { page: url.href, origin: url.origin, room: String(room) };
@@ -322,11 +498,10 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
   let leastAhead = Infinity; // and as it was measured
   let audio;
   let engine;
-  let next = 1;
   let connecting; // the resolver of the `connect` that is waiting
   let listening = false;
   let counts = noCounts();
-  const waiting = new Map(); // request id -> what to do with its answer
+  let round = 0; // grows when the answers still to come are no longer wanted
   const told = new Set();
 
   const now = () => env.performance.timeOrigin + env.performance.now();
@@ -364,20 +539,23 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
     resolve?.(status());
   }
 
+  // Asks PAM through the client and hands `onAnswer` the answer as the interface writes it, `ok`
+  // with `result` or `error`. An answer that comes after `round` moved on, or after the request was
+  // let go (`live`), is not handed on. A request that could not be sent, or whose way closed, has no answer.
   function request(kind, fields = {}, onAnswer = () => {}) {
-    const id = next++;
-    waiting.set(id, onAnswer);
-    try {
-      port.post({ channel: PLAY_CHANNEL, kind, id, ...fields });
-    } catch {
-      waiting.delete(id);
-    }
-    return id;
+    const asked = { live: true };
+    const at = round;
+    const current = () => asked.live && at === round;
+    ASK[kind](port.sender, fields, name).then(
+      (result) => current() && onAnswer({ ok: true, result }),
+      (err) => current() && err instanceof PlayRefused && onAnswer({ ok: false, error: err.refusal }),
+    );
+    return asked;
   }
 
   function lost(to, text) {
     state = to;
-    waiting.clear();
+    round++;
     report(text, 'error');
     settle();
   }
@@ -387,34 +565,39 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
   // A window says nothing when it closes, so `closed` is read before each send. A channel does say.
   function take(taken) {
     port = taken;
-    taken.onmessage = receive;
+    taken.sender = createPlaySender(taken.connection, { onNotice: (notice) => port === taken && receive(notice) });
     taken.onclose = () => port === taken && (state === 'connected' || state === 'waiting') && lost('closed', gone());
   }
 
-  const tabPort = (tab, to = origin) => ({
-    via: 'tab',
-    window: tab,
-    post: (message) => tab.postMessage(message, to),
-    get closed() {
-      return tab.closed;
-    },
-    close() {},
-  });
+  const tabPort = (tab, to = origin) => {
+    const taken = {
+      via: 'tab',
+      window: tab,
+      get closed() {
+        return tab.closed;
+      },
+      close: () => taken.sender?.close(),
+    };
+    taken.connection = {
+      post: (message) => tab.postMessage(message, to),
+      listen: (heard) => {
+        taken.heard = heard;
+        return () => (taken.heard = undefined);
+      },
+    };
+    return taken;
+  };
 
   // Every window's messages arrive here, and only those of PAM's tab, from PAM's origin and on
   // the interface's channel, are heard.
   function onWindowMessage(event) {
     const data = event.data;
     if (event.origin !== origin || data?.channel !== PLAY_CHANNEL || port?.window !== event.source) return;
-    receive(data);
+    port.heard?.(data);
   }
 
   function receive(data) {
-    if (data.kind === 'ack') {
-      const answer = waiting.get(data.id);
-      waiting.delete(data.id);
-      answer?.(data);
-    } else if (data.kind === 'ready') onReady();
+    if (data.kind === 'ready') onReady();
     else if (data.kind === 'status') onStatus(data);
     else if (data.kind === 'preset' && welcome) {
       welcome = { ...welcome, preset: data.preset, cells: data.cells ?? welcome.cells };
@@ -536,7 +719,7 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
     const here = () => port === mine && state === 'opening';
     const silent = setTimeout(() => {
       if (!here()) return;
-      waiting.delete(asked);
+      asked.live = false;
       tab.location.href = address;
       log(`[pam] the tab that was open is not PAM's any more: opening PAM at ${address} in it`);
     }, PING_WAIT_MS);
@@ -587,18 +770,17 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
       openedFor = code;
       open();
     }
-    pair({
+    pairWith({
       env,
-      label: PLAY_CHANNEL,
+      origin,
       room: code,
-      signalling: createSignalling({ origin, fetch: env.fetch ?? globalThis.fetch }),
       answerWaitMs: given ? ANSWER_WAIT_MS.given : ANSWER_WAIT_MS.own,
       signal: mine.signal,
       ...(given || first ? {} : { slowAfterMs: OPEN_AGAIN_MS, onSlow: open }),
     }).then(
-      (channel) => {
-        if (mine.signal.aborted) return channel.close();
-        take(channel);
+      (connection) => {
+        if (mine.signal.aborted) return connection.close?.();
+        take(channelPort(connection));
         return sayHello();
       },
       (err) => (mine.signal.aborted ? undefined : lost('unpaired', unpaired(err, code, given))),
@@ -634,7 +816,7 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
   function pairOwn(known) {
     if (known === undefined) log('[pam] it is not known whether this page can talk to a tab of another site, so it pairs with PAM under a code, which works either way');
     else if (!cut) log('[pam] this page is kept apart from tabs of other sites (by its Cross-Origin-Opener-Policy), so it pairs with PAM under a code and talks to it directly');
-    ownRoom ??= makeRoom(env.crypto ?? globalThis.crypto);
+    ownRoom ??= newPlayRoom((bytes) => (env.crypto ?? globalThis.crypto).getRandomValues(bytes));
     return pairUnder(ownRoom, false);
   }
 
@@ -672,7 +854,7 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
     port = undefined;
     stop?.abort();
     stop = undefined;
-    waiting.clear();
+    round++;
     welcome = undefined;
     counts = noCounts();
     enoughMs = 0;
@@ -831,7 +1013,7 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
 
   // One `events` message, or two parts of it where it would be longer than the way to PAM carries.
   function post(part, sentAt) {
-    if (part.length > 1 && port.maxBytes && byteLength(JSON.stringify({ channel: PLAY_CHANNEL, kind: 'events', id: next, events: part })) > port.maxBytes) {
+    if (part.length > 1 && port.split && !playMessageFits(JSON.stringify({ channel: PLAY_CHANNEL, kind: 'events', id: Number.MAX_SAFE_INTEGER, events: part }))) {
       const half = partEnd(part, 0, Math.ceil(part.length / 2));
       post(part.slice(0, half), sentAt);
       post(part.slice(half), sentAt);
@@ -859,7 +1041,7 @@ export function createPlayClient({ env = globalThis, name = 'mapuzu', report = (
     if (state === 'connected' && port && !port.closed) request('bye');
     if (['connected', 'checking', 'pairing', 'opening', 'waiting'].includes(state)) state = 'idle';
     stop?.abort();
-    waiting.clear();
+    round++;
   }
 
   return {

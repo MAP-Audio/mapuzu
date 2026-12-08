@@ -1,5 +1,5 @@
 /*
-page.test.mjs - part of @mapaudio/mapuzu
+page.test.mjs - part of @map-audio/mapuzu
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
@@ -17,6 +17,7 @@ import * as core from '@strudel/core';
 import { createBinding } from '../../src/strudel/binding.mjs';
 import { serve } from '../../src/node/serve.mjs';
 import { buildBrowserBundle } from '../../scripts/build-browser.mjs';
+import { MAP_PLAY_COPY, MAP_PLAY_INSTALLED, mapPlayCopy } from '../../scripts/sync-map-play.mjs';
 
 const VOCABULARY = ['cell', 'variation', 'vari', 'press', 'knob', 'pam', 'pamsetup', 'pamstatus', 'pamhush', 'pamclock', 'pamtheme'];
 
@@ -89,6 +90,15 @@ test('everything mapuzu.mjs loads is imported by path, and `mapuzu serve` serves
   }
 });
 
+test('the play client that mapuzu.mjs loads is the pinned @map-audio/play, copied whole', () => {
+  const pin = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).devDependencies['@map-audio/play'];
+  assert.match(pin, /^\d+\.\d+\.\d+$/, 'the client is pinned to one version');
+  const installed = JSON.parse(readFileSync(join(MAP_PLAY_INSTALLED, 'package.json'), 'utf8')).version;
+  assert.equal(installed, pin, 'node_modules holds another version than package.json pins: run npm install');
+  const copy = readFileSync(fileURLToPath(new URL(`../../${MAP_PLAY_COPY}`, import.meta.url)), 'utf8');
+  assert.equal(copy, mapPlayCopy(MAP_PLAY_INSTALLED), `${MAP_PLAY_COPY} is not the pinned client: run node scripts/sync-map-play.mjs`);
+});
+
 // dist/mapuzu.mjs, the one file a website serves. Runs last: importing it binds the page's Strudel again.
 test('the browser bundle is one file with no Strudel in it, and it exports what mapuzu.mjs exports', async () => {
   const { text, inputs, imports } = await buildBrowserBundle({ write: false });
@@ -100,7 +110,7 @@ test('the browser bundle is one file with no Strudel in it, and it exports what 
   assert.ok(inputs.includes('src/pam/play.mjs'), 'the web output is in it: strudel.cc imports this one file');
   assert.match(text, /createBinding\(globalThis, \{ home: import\.meta\.url \}\)/, 'the bundle knows where it was imported from, which is the site whose PAM web: true plays');
   assert.doesNotMatch(text, /@strudel\/|@kabelsalat\/|node_modules/);
-  assert.match(text, /^\/\*\nmapuzu\.mjs - part of @mapaudio\/mapuzu \d+\.\d+\.\d+[^\n]*\n[^\n]*Source: https:\/\/[^\n]+\nThis program is free software/, 'it opens with its name, its source and the licence notice');
+  assert.match(text, /^\/\*\nmapuzu\.mjs - part of @map-audio\/mapuzu \d+\.\d+\.\d+[^\n]*\n[^\n]*Source: https:\/\/[^\n]+\nThis program is free software/, 'it opens with its name, its source and the licence notice');
 
   const dir = mkdtempSync(join(tmpdir(), 'mapuzu-test-'));
   try {
