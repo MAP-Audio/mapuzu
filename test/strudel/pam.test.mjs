@@ -28,13 +28,19 @@ function fakeOutput() {
   return { name: 'fake', sent, send: (bytes, timestamp) => sent.push({ bytes: [...bytes], timestamp }) };
 }
 
+// Hands a hap to its pattern's function as Strudel's scheduler does, with the scheduler's clock at `now`.
+function fire(hap, now, cps, time) {
+  strudelCore.setClockTime(() => now);
+  return hap.context.onSchedule?.(hap, time, cps);
+}
+
 // Fires every onset of `pat` in [begin, end) as the scheduler would: currentTime 0, onset at cycle / cps.
 async function play(pat, { begin = 0, end = 1, cps = 1 } = {}) {
   await Promise.resolve();
   const start = globalThis.performance.now();
   for (const hap of pat.queryArc(begin, end)) {
     if (!hap.hasOnset()) continue;
-    await hap.context.onTrigger?.(hap, 0, cps, Number(hap.whole.begin) / cps);
+    await fire(hap, 0, cps, Number(hap.whole.begin) / cps);
   }
   return start;
 }
@@ -133,7 +139,7 @@ test('a knob id may itself be a pattern, as every double-quoted string is in the
 test('.pam() marks its haps and keeps Strudel silent for them', () => {
   const hap = s('1').pam().queryArc(0, 1)[0];
   assert.deepEqual(hap.context.pam, {});
-  assert.equal(hap.context.dominantTrigger, true);
+  assert.equal(hap.context.dominantSchedule, true);
   assert.deepEqual(s('1').pam('IAC Driver Bus 1').queryArc(0, 1)[0].context.pam, { port: 'IAC Driver Bus 1' });
   assert.deepEqual(s('1').pam(mini('IAC Driver Bus 1')).queryArc(0, 1)[0].context.pam, { port: 'IAC Driver Bus 1' });
   assert.deepEqual(s('1').pam({ latency: 0.02 }).queryArc(0, 1)[0].context.pam, { latency: 0.02 });
@@ -334,8 +340,8 @@ test('a mute and a variation switch on the same bar agree, whichever the schedul
   // running PAM). The scheduler fires both haps in one tick, here the mute's first.
   const mute = knob('mute', '<1 0>').cell('hh').pam().queryArc(1, 2)[0];
   const vary = variation('<1 2>').pam().queryArc(1, 2)[0];
-  mute.context.onTrigger(mute, 0, 1, 1);
-  vary.context.onTrigger(vary, 0, 1, 1);
+  fire(mute, 0, 1, 1);
+  fire(vary, 0, 1, 1);
   await settle();
   assert.deepEqual(out.sent.map((m) => m.bytes), [[0xb0, 16, 1]], 'the switch, and no toggle: one would mute the cell again');
 
@@ -343,8 +349,8 @@ test('a mute and a variation switch on the same bar agree, whichever the schedul
   // Bar 2: back to variation 1 with the mute on again. It has to be put back after the switch.
   const muted = knob('mute', '<1 0>').cell('hh').pam().queryArc(2, 3)[0];
   const back = variation('<1 2>').pam().queryArc(2, 3)[0];
-  muted.context.onTrigger(muted, 0, 1, 2);
-  back.context.onTrigger(back, 0, 1, 2);
+  fire(muted, 0, 1, 2);
+  fire(back, 0, 1, 2);
   await settle();
   assert.deepEqual(out.sent.map((m) => m.bytes[0] === 0xb0 ? 'variation' : 'mute'), ['variation', 'mute', 'mute', 'mute']);
   assert.ok(out.sent[0].timestamp < out.sent[1].timestamp, 'the switch is sent ahead of the bar, the toggle on it');

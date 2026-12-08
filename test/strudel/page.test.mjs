@@ -35,7 +35,8 @@ test('mapuzu.mjs binds to the Strudel the page has in scope and puts the vocabul
   const sent = [];
   await globalThis.pamsetup({ output: { send: (bytes) => sent.push([...bytes]) } });
   const hap = globalThis.s('3').knob('filterCutoff', 1200).pam().queryArc(0, 1)[0];
-  await hap.context.onTrigger(hap, 0, 1, 0);
+  core.setClockTime(() => 0);
+  await hap.context.onSchedule(hap, 0, 1);
   assert.equal(sent.length, 5, 'three controllers for the knob, a note-on and a note-off');
   assert.deepEqual(sent[3], [0x90, 50, 114]);
 });

@@ -52,8 +52,7 @@ const PASSING = new Set(['too_late', 'too_far_ahead', 'audio-blocked', 'rate_lim
  * Makes the output for one copy of Strudel's core.
  *
  * @param {{ Pattern: Function, isPattern: Function, logger: Function, midicmd: Function, getClockTime?: Function }} core
- *   `getClockTime` is the scheduler's clock, which Strudel has had since its schedulers call
- *   `onSchedule`. It is looked up when it is needed
+ *   `getClockTime` is the scheduler's clock. It is looked up when it is needed
  * @param {object} [env] where `navigator`, `performance`, `window`, `EventSource`,
  *   `getAudioContext` and the REPL's `setcps` are looked up, each time they are needed (default `globalThis`)
  * @param {string} [home] the address the page module was imported from. `pamsetup({ web: true })`
@@ -815,11 +814,7 @@ export function createOutput(core, env = globalThis, home = undefined) {
       if (!web || !switching || !state.controls?.cyclist) return haps;
       return [...haps, ...readAhead(read, state, ahead).map(mark({ pamBorn: born, pamAhead: true }))];
     });
-    // Strudel's schedulers call `onSchedule(hap, time, cps)` where it exists, and say that `onTrigger` is on its way out.
-    if (typeof onPamsTimeline.onSchedule === 'function') {
-      return onPamsTimeline.onSchedule((hap, targetTime, cps) => pamTrigger(hap, schedulerNow(targetTime), cps, targetTime, opts));
-    }
-    return onPamsTimeline.onTrigger((hap, currentTime, cps, targetTime) => pamTrigger(hap, currentTime, cps, targetTime, opts));
+    return onPamsTimeline.onSchedule((hap, targetTime, cps) => pamTrigger(hap, schedulerNow(targetTime), cps, targetTime, opts));
   };
 
   // Whether a pattern asks for a variation in its first cycles. One that starts later is found when

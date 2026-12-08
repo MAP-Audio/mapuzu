@@ -45,36 +45,13 @@ beforeEach(() => {
 afterEach(() => {
   browser.close();
   vi.useRealTimers();
-  delete Pattern.prototype.onSchedule;
 });
 
-// The two schedulers of Strudel. The 1.2.6 on npm, which is installed here, hands every onset
-// that a query gives it to `onTrigger(hap, now, cps, time)`. Since Strudel's pull request 2138,
-// which strudel.cc runs, a scheduler hands over only what starts inside its tick, to
-// `onSchedule(hap, time, cps)`, and the scheduler's clock is `getClockTime()`.
-const SCHEDULERS = {
-  '1.2.6': () => {},
-  'since onSchedule': () => {
-    Pattern.prototype.onSchedule = function (schedule, dominant = true) {
-      return this.withHap((hap) =>
-        hap.setContext({
-          ...hap.context,
-          onSchedule: (scheduled, time, cps) => {
-            hap.context.onSchedule?.(scheduled, time, cps);
-            schedule(scheduled, time, cps);
-          },
-          dominantSchedule: hap.context.dominantSchedule || dominant,
-        }),
-      );
-    };
-  },
-};
-const newer = () => typeof Pattern.prototype.onSchedule === 'function';
-// A hap goes to the pattern's own function, as the scheduler of that Strudel hands it over.
+// Strudel's scheduler hands over only what starts inside its tick, to `onSchedule(hap, time, cps)`,
+// and its clock is `getClockTime()`. A hap goes to the pattern's own function, as the scheduler hands it over.
 function hand(hap, now, cps, time) {
   schedulerClock = now;
-  if (newer()) return hap.context.onSchedule(hap, time, cps);
-  return hap.context.onTrigger(hap, now, cps, time);
+  return hap.context.onSchedule(hap, time, cps);
 }
 
 // The shared clock at `ms` past the browser's clock: where a hap fired `ms` ahead should be heard.
@@ -104,8 +81,8 @@ async function run(pat, { from = 0, seconds = 1, cps = 1, cycle } = {}) {
     browser.clock.ms = started + k * TICK * 1000;
     const end = begin(k) + TICK * cps;
     for (const hap of pat.queryArc(begin(k), end, { _cps: cps, cyclist: 'cyclist' })) {
-      // The newer scheduler leaves what starts after its tick for a later tick.
-      if (hap.hasOnset() && !(newer() && Number(hap.whole.begin) > end)) hand(hap, k * TICK, cps, target(hap));
+      // The scheduler leaves what starts after its tick for a later tick.
+      if (hap.hasOnset() && !(Number(hap.whole.begin) > end)) hand(hap, k * TICK, cps, target(hap));
     }
     await settle();
   }
@@ -127,22 +104,19 @@ const WAYS = {
   channel: { web: () => ({ room: ROOM }), place: () => browser.arm(ROOM) },
 };
 
-const EVERY_WAY = Object.keys(WAYS).flatMap((way) => Object.keys(SCHEDULERS).map((scheduler) => [way, scheduler]));
-
-describe.each(EVERY_WAY)('what is said to PAM, over a %s, by the scheduler of Strudel %s', (way, scheduler) => {
+describe.each(Object.keys(WAYS))('what is said to PAM, over a %s', (way) => {
   const setup = (options = {}) => out.pamsetup({ web: WAYS[way].web(), ...options });
   async function connect(options = {}) {
     const status = await setup(options);
     return { status, pam: browser.pages.at(-1) };
   }
   beforeEach(() => {
-    SCHEDULERS[scheduler]();
     WAYS[way].place();
   });
 
-  test('.pam() gives each hap the function that this scheduler calls, and the newer scheduler is not given the one it calls deprecated', () => {
+  test('.pam() gives each hap the function that the scheduler calls, and not the one it calls deprecated', () => {
     const [hap] = s('1').pam().queryArc(0, 1);
-    assert.deepEqual([typeof hap.context.onSchedule, typeof hap.context.onTrigger], scheduler === '1.2.6' ? ['undefined', 'function'] : ['function', 'undefined']);
+    assert.deepEqual([typeof hap.context.onSchedule, typeof hap.context.onTrigger], ['function', 'undefined']);
   });
 
   test('PAM is reached, welcomes the page, and its welcome is kept', async () => {

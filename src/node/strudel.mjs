@@ -6,7 +6,6 @@ This program is free software: you can redistribute it and/or modify it under th
 // Strudel outside the browser: evaluates a REPL file as the REPL would (mini-notation strings,
 // `$:` and named labels, `setcpm`) and queries the pattern it leaves, without playing anything.
 
-import { register } from 'node:module';
 import { compileValue } from '../pam/events.mjs';
 import { createSetup } from '../pam/midimap.mjs';
 
@@ -29,7 +28,6 @@ async function quietly(methods, work) {
  */
 export function loadStrudel() {
   loaded ??= (async () => {
-    register(new URL('./kabelsalat-hook.mjs', import.meta.url));
     // core logs a greeting on import and a note that there is no window. Neither belongs in a tool's output
     const core = await quietly(['log', 'warn'], () => import('@strudel/core'));
     const [mini, tonal, { transpiler }, mapuzu, { binding: output }] = await Promise.all([
@@ -61,7 +59,7 @@ export async function evaluateStrudel(code) {
   let error;
   // The REPL logs evaluation to the console. Here a failure is thrown instead.
   const { pattern, cps } = await quietly(['log', 'error'], async () => {
-    const repl = core.repl({ defaultOutput: () => {}, getTime: () => 0, transpiler, onEvalError: (e) => (error = e) });
+    const repl = core.repl({ onSchedule: () => {}, getTime: () => 0, transpiler, onEvalError: (e) => (error = e) });
     const evaluated = await repl.evaluate(code, false);
     error ??= repl.state?.evalError;
     return { pattern: evaluated, cps: repl.scheduler.cps };

@@ -291,13 +291,7 @@ This is the setup for a PAM on your machine, the plugin or the standalone app, p
    `evalScope(import('@map-audio/mapuzu'))`. The four `@strudel/*` packages (`core`, `mini`, `tonal`,
    `transpiler`) are peer dependencies, so the package uses your project's Strudel and there is
    one copy of it. npm 7 and later and pnpm 8 and later install them with the package. With Yarn,
-   add the four yourself. That main entry is for browsers and bundlers. In plain Node it does not
-   load yet, because the published `@strudel/core` 1.2.6 imports `@kabelsalat/web`, whose entry
-   for Node is a browser build with no exports. Strudel has fixed this in its repository
-   ([#1930](https://codeberg.org/uzu/strudel/issues/1930),
-   [#1932](https://codeberg.org/uzu/strudel/pulls/1932)), and the fix comes with the next
-   `@strudel/core` release. Until then, in Node use the `mapuzu` command, or
-   `@map-audio/mapuzu/node`, `/pam` and `/tidal`, which do load.
+   add the four yourself.
 3. `await pamsetup({...})` before the patterns, once: each call is the whole description, and what
    it leaves out goes back to PAM as installed. It opens the MIDI port (the browser asks once), so
    the first note has somewhere to go.
